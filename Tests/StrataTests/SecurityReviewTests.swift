@@ -148,6 +148,27 @@ struct SecurityReviewTests {
         #expect(tree.snapshot() == ["chosen/", "chosen/replacement", "keep", "original/", "original/file"])
     }
 
+    @Test func deletionToleratesAChangedCreationTimeOnTheOpenParent() async throws {
+        let tree = try TestTree("parent/a/", "parent/ab/keep", "outside/a/keep")
+        let parent = tree.url("parent"), target = tree.url("parent/a")
+        let request = try #require(await Deletion.plan([target], copies: .live).choices.first)
+        let chosen = try request.chosen.get()
+        let before = try #require(FileIdentity.read(parent.path))
+
+        // SMB can report a new creation time for the share root after a sibling changes.
+        try tree.add(["parent/a.txt"])
+        try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSince1970: 1_700_000_000)],
+                                              ofItemAtPath: parent.path)
+        let after = try #require(FileIdentity.read(parent.path))
+        try #require(after != before && after.device == before.device && after.inode == before.inode)
+        try #require(FileIdentity.read(target.path) == chosen.identity)
+
+        let failures = await Deletion.deleteAll([request])
+        #expect(failures.isEmpty)
+        #expect(tree.snapshot() == ["outside/", "outside/a/", "outside/a/keep", "parent/", "parent/a.txt",
+                                    "parent/ab/", "parent/ab/keep"])
+    }
+
     @Test func deletionKeepsAnAncestorReplacedByAnotherDirectoryOrLink() async throws {
         for link in [false, true] {
             let tree = try TestTree("parent/", "parent/file", "outside/", "outside/file")

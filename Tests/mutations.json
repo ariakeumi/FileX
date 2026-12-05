@@ -4143,8 +4143,27 @@
     "file": "Strata/Model/ChosenFile.swift",
     "rule": "Security review: a renamed parent refuses deletion",
     "tests": "SecurityReviewTests/deletionKeepsAnAncestor",
-    "find": "        guard fstat(current, &info) == 0, FileIdentity.from(info) == parentIdentity else { throw POSIXError(.ESTALE) }",
-    "replace": "        _ = fstat(current, &info)"
+    "find": "        guard fstat(parent, &heldInfo) == 0, fstat(current, &currentInfo) == 0,\n              FileIdentity.from(heldInfo) == FileIdentity.from(currentInfo) else { throw POSIXError(.ESTALE) }",
+    "replace": "        _ = fstat(parent, &heldInfo)\n        _ = fstat(current, &currentInfo)"
+  },
+  {
+    "file": "Strata/Model/ChosenFile.swift",
+    "rule": "Deletion tolerates SMB share root creation time changes on its still-open parent",
+    "tests": "SecurityReviewTests/deletionToleratesAChangedCreationTimeOnTheOpenParent",
+    "edits": [
+      {
+        "find": "    private let parent: Int32",
+        "replace": "    private let parent: Int32\n    private let parentIdentity: FileIdentity"
+      },
+      {
+        "find": "        parent = try Self.openDirectory(parentPath)\n        var info = stat()",
+        "replace": "        parent = try Self.openDirectory(parentPath)\n        var info = stat()\n        guard fstat(parent, &info) == 0 else { close(parent); throw POSIXError(.ESTALE) }\n        parentIdentity = .from(info)"
+      },
+      {
+        "find": "        var heldInfo = stat(), currentInfo = stat()\n        guard fstat(parent, &heldInfo) == 0, fstat(current, &currentInfo) == 0,\n              FileIdentity.from(heldInfo) == FileIdentity.from(currentInfo) else { throw POSIXError(.ESTALE) }",
+        "replace": "        var currentInfo = stat()\n        guard fstat(current, &currentInfo) == 0, FileIdentity.from(currentInfo) == parentIdentity else { throw POSIXError(.ESTALE) }"
+      }
+    ]
   },
   {
     "file": "Strata/Model/ChosenFile.swift",

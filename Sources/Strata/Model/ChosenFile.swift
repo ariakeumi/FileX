@@ -10,7 +10,6 @@ nonisolated package final class ChosenFile: Sendable {
     package let url: URL
     package let identity: FileIdentity
     private let parentPath: String
-    private let parentIdentity: FileIdentity
     private let parent: Int32
 
     /// The same, opened away from the main thread.
@@ -23,8 +22,6 @@ nonisolated package final class ChosenFile: Sendable {
         parentPath = resolveParent ? try Self.resolvedDirectory(path) : PathSpelling.system(path)
         parent = try Self.openDirectory(parentPath)
         var info = stat()
-        guard fstat(parent, &info) == 0 else { close(parent); throw POSIXError(.ESTALE) }
-        parentIdentity = .from(info)
         guard fstatat(parent, url.lastPathComponent, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
             let code = errno
             close(parent)
@@ -59,8 +56,10 @@ nonisolated package final class ChosenFile: Sendable {
         guard (try? Self.resolvedDirectory(url.deletingLastPathComponent().path)) == parentPath,
               let current = try? Self.openDirectory(parentPath) else { throw POSIXError(.ESTALE) }
         defer { close(current) }
-        var info = stat()
-        guard fstat(current, &info) == 0, FileIdentity.from(info) == parentIdentity else { throw POSIXError(.ESTALE) }
+        // An SMB share root can report a different creation time while the held directory is still the same.
+        var heldInfo = stat(), currentInfo = stat()
+        guard fstat(parent, &heldInfo) == 0, fstat(current, &currentInfo) == 0,
+              FileIdentity.from(heldInfo) == FileIdentity.from(currentInfo) else { throw POSIXError(.ESTALE) }
     }
 
     /// The descriptor identifies the chosen item even if its name is replaced after opening it.
