@@ -4,7 +4,10 @@ import Quartz
 
 /// Live preview and metadata for the selection, or for the current folder when nothing is selected.
 final class InspectorViewController: NSViewController {
+    enum PreviewPlacement { case header, afterOpenWith }
+
     let services: BrowserServices
+    private let previewPlacement: PreviewPlacement
     private let previewBox = NSView()
     let preview = QuickLookPreviewView(frame: .zero, style: .compact)
     let iconView = NSImageView()
@@ -23,6 +26,7 @@ final class InspectorViewController: NSViewController {
     var tagsCard: InspectorCard!
     var commentsCard: InspectorCard!
     var openWithCard: InspectorCard!
+    private(set) var previewCard: InspectorCard?
     var permissionsCard: InspectorCard!
     /// Shows a folder in the browser (the Where row).
     var onShowFolder: ((_ folder: URL, _ select: URL) -> Void)?
@@ -38,6 +42,7 @@ final class InspectorViewController: NSViewController {
     private(set) var shownURLs: [URL] = []
     /// The items whose icons the icon view shows, to draw again when their own icons arrive.
     private var iconItems: [FileEntry] = []
+    private var previewItems: [FileEntry] = []
     private var previewWork: DispatchWorkItem?
     private var previewingContent = false
     let projectView: ProjectInspectorView
@@ -63,11 +68,13 @@ final class InspectorViewController: NSViewController {
     private(set) var selectionSizesTask: Task<Void, Never>?
 
     init(services: BrowserServices,
+         previewPlacement: PreviewPlacement = .header,
          previewScheduler: @escaping (DispatchWorkItem) -> Void = {
              DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: $0)
          }, readSelectionSizes: @escaping InspectorSelectionSizes.Reader = InspectorSelectionSizes.read,
          makePreview: PreviewFactory? = nil) {
         self.services = services
+        self.previewPlacement = previewPlacement
         self.readSelectionSizes = readSelectionSizes
         mediaDetails = InspectorMediaDetails(copies: services.copies, read: services.mediaDetailsReader)
         tagPicker = TagPicker(listWhileEditing: true, maxRows: 6, tags: services.tags)
@@ -170,7 +177,20 @@ final class InspectorViewController: NSViewController {
         composeView.isHidden = true
         composeView.onOpenContainer = { [weak self] id in self?.onOpenContainer?(id) }
         for card in [tagsCard, commentsCard, openWithCard, permissionsCard] as [NSView] { card.isHidden = true }
-        return [containerView, infoCard, mediaCard, tagsCard, commentsCard, openWithCard, permissionsCard, summary, projectView, composeView]
+        var cards: [NSView] = [containerView, infoCard, mediaCard, tagsCard, commentsCard, openWithCard]
+        if previewPlacement == .afterOpenWith {
+            let card = InspectorCard(id: "preview", title: String(localized: "Preview"), symbol: "eye", content: previewBox,
+                                     preferences: preferences, windowCollapse: true)
+            card.isHidden = true
+            card.onCollapseChanged = { [weak self] collapsed in
+                guard let self, !previewingStopped else { return }
+                if collapsed { clearPreview() }
+                else { updatePreview(for: previewItems, sameItems: false) }
+            }
+            previewCard = card
+            cards.append(card)
+        }
+        return cards + [permissionsCard, summary, projectView, composeView]
     }
 
     private func observeChanges() {
@@ -183,11 +203,12 @@ final class InspectorViewController: NSViewController {
 
     /// The preview, titles and cards in one scrolling column.
     private func layOut(_ cards: [NSView]) -> NSScrollView {
-        let stack = NSStackView(views: [previewBox, titleLabel, subtitleLabel] + cards)
+        let header = previewPlacement == .header
+        let stack = NSStackView(views: (header ? [previewBox] : []) + [titleLabel, subtitleLabel] + cards)
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 0
-        stack.setCustomSpacing(14, after: previewBox)
+        if header { stack.setCustomSpacing(14, after: previewBox) }
         stack.setCustomSpacing(2, after: titleLabel)
         stack.setCustomSpacing(16, after: subtitleLabel)
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 10, bottom: 18, right: 10)
@@ -210,8 +231,8 @@ final class InspectorViewController: NSViewController {
             stack.topAnchor.constraint(equalTo: document.topAnchor),
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             // A little in from the Inspector's edges.
-            previewBox.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: 5),
-            previewBox.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -5),
+            titleLabel.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: 5),
+            titleLabel.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -5),
             richBackdrop.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
             richBackdrop.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
             richBackdrop.topAnchor.constraint(equalTo: previewBox.topAnchor),
@@ -224,9 +245,8 @@ final class InspectorViewController: NSViewController {
             iconView.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 160),
             iconView.heightAnchor.constraint(equalToConstant: 160),
-            titleLabel.widthAnchor.constraint(equalTo: previewBox.widthAnchor),
-            subtitleLabel.widthAnchor.constraint(lessThanOrEqualTo: previewBox.widthAnchor),
-        ] + cards.map { $0.widthAnchor.constraint(equalTo: previewBox.widthAnchor) })
+            subtitleLabel.widthAnchor.constraint(lessThanOrEqualTo: titleLabel.widthAnchor),
+        ] + (cards + (header ? [previewBox] : [])).map { $0.widthAnchor.constraint(equalTo: titleLabel.widthAnchor) })
         previewHeight = previewBox.heightAnchor.constraint(equalToConstant: 230)
         previewHeight?.isActive = true
         return scroll
@@ -244,7 +264,7 @@ final class InspectorViewController: NSViewController {
             updateSummary(for: [entry])
             showSingleItem(entry, folderSize: { _ in nil }, canMeasure: { _ in false })
         }
-        schedulePreview(entry)
+        updatePreview(for: [entry], sameItems: false)
     }
 
     private func canPreview(_ entry: FileEntry) -> Bool {
@@ -273,7 +293,7 @@ final class InspectorViewController: NSViewController {
     }
 
     @objc private func iconsLoaded(_ notification: Notification) {
-        guard !iconView.isHidden, let paths = notification.userInfo?["paths"] as? Set<String>,
+        guard previewCard?.isCollapsed != true, !iconView.isHidden, let paths = notification.userInfo?["paths"] as? Set<String>,
               iconItems.contains(where: { paths.contains($0.url.path) }) else { return }
         showIcons(of: iconItems)
     }
@@ -290,7 +310,8 @@ final class InspectorViewController: NSViewController {
     }
 
     /// Shows `entries`, or `folder` when the selection is empty. Calling again with the same items only refreshes metadata.
-    func show(entries: [FileEntry], folder: FileEntry?, folderSize: (URL) -> FolderSize?, canMeasure: (FileEntry) -> Bool) {
+    func show(entries: [FileEntry], folder: FileEntry?, folderSize: (URL) -> FolderSize?, canMeasure: (FileEntry) -> Bool,
+              identities: [URL: FileIdentity]? = nil) {
         previewingStopped = false
         selectionSizesTask?.cancel()
         selectionSizesTask = nil
@@ -303,22 +324,34 @@ final class InspectorViewController: NSViewController {
         dimensionsRowIndex = nil
         mediaDetails.show(items.count == 1 ? items.first : nil)
         showMediaRows()
-        updateTags(of: items, sameItems: sameItems)
-        updateInfoCards(of: items)
-        guard let first = items.first else { return showNothing() }
-        if items.count == 1 {
+        updateTags(of: items, sameItems: sameItems, identities: identities)
+        updateInfoCards(of: items, identities: identities)
+        if items.count == 1, let first = items.first {
             showSingleItem(first, folderSize: folderSize, canMeasure: canMeasure)
-            if !sameItems || canPreview(first) != previewingContent {
-                schedulePreview(first)
-            }
-        } else {
+        } else if !items.isEmpty {
             showSelection(items, sameItems: sameItems, folderSize: folderSize, canMeasure: canMeasure)
-            if !sameItems {
-                hidePreview()
-                iconView.isHidden = false
-                showIcons(of: items)
-            }
+        } else {
+            showNothing()
         }
+        updatePreview(for: items, sameItems: sameItems)
+    }
+
+    func refreshSizes(for items: [FileEntry], folderSize: (URL) -> FolderSize?, canMeasure: (FileEntry) -> Bool) {
+        selectionSizesTask?.cancel()
+        selectionSizesTask = nil
+        if items.count == 1, let entry = items.first {
+            showSingleItem(entry, folderSize: folderSize, canMeasure: canMeasure)
+        } else if !items.isEmpty {
+            showSelection(items, sameItems: true, folderSize: folderSize, canMeasure: canMeasure)
+        }
+    }
+
+    func finishEdits() {
+        if tagField.currentEditor() != nil {
+            tagField.commit()
+            view.window?.makeFirstResponder(nil)
+        }
+        infoEditor.hide()
     }
 
     /// The project section follows a single selected folder, or the current folder when nothing is selected; never in
@@ -334,9 +367,10 @@ final class InspectorViewController: NSViewController {
     /// Volumes, links and archives opened as folders don't take tags. A refresh while you type leaves your typing alone.
     /// Typing in the tag field belongs to the items it was opened on: a new selection (or a hidden field) ends it,
     /// applying what was typed to those items.
-    private func updateTags(of items: [FileEntry], sameItems: Bool) {
+    private func updateTags(of items: [FileEntry], sameItems: Bool, identities: [URL: FileIdentity]?) {
         let taggable = !items.isEmpty
             && !items.contains { $0.isVolume || isReadOnlyCopy($0.url) || !TagStore.canTag($0, copies: services.copies) }
+            && (identities.map { expected in items.allSatisfy { expected[$0.url] != nil } } ?? true)
         if tagField.currentEditor() != nil, !sameItems || !taggable {
             tagField.commit()
             view.window?.makeFirstResponder(nil)
@@ -344,6 +378,7 @@ final class InspectorViewController: NSViewController {
         tagsCard.isHidden = !taggable
         tagField.undo = view.window?.undoManager
         tagField.errorWindow = view.window
+        tagField.identities = identities
         if !sameItems {
             tagField.urls = items.map(\.url)
         } else if tagField.currentEditor() == nil {
@@ -352,9 +387,11 @@ final class InspectorViewController: NSViewController {
     }
 
     /// Get Info's settings: one real item (not a disk, a link, or a temporary copy inside an archive).
-    private func updateInfoCards(of items: [FileEntry]) {
+    private func updateInfoCards(of items: [FileEntry], identities: [URL: FileIdentity]?) {
+        let expected = items.first.flatMap { identities?[$0.url] }
         let editable = items.count == 1 && !items[0].isVolume && !items[0].isSymlink && !isReadOnlyCopy(items[0].url)
-        if editable { infoEditor.show(items[0]) } else { infoEditor.hide() }
+            && (identities == nil || expected != nil)
+        if editable { infoEditor.show(items[0], identity: expected) } else { infoEditor.hide() }
         commentsCard.isHidden = !editable
         openWithCard.isHidden = !editable || !infoEditor.hasOpenWith
         permissionsCard.isHidden = !editable
@@ -364,13 +401,6 @@ final class InspectorViewController: NSViewController {
         titleLabel.stringValue = ""
         subtitleLabel.stringValue = ""
         setRows([])
-        hidePreview()
-        iconView.isHidden = true
-    }
-
-    private func hidePreview() {
-        stopPreviewing()
-        preview.isHidden = true
     }
 
     /// Several items: how many folders and files, and their total size as far as it's known.
@@ -542,6 +572,21 @@ final class InspectorViewController: NSViewController {
         }
     }
 
+    private func updatePreview(for items: [FileEntry], sameItems: Bool) {
+        if let previewCard {
+            previewItems = items
+            previewCard.isHidden = items.isEmpty
+            guard !previewCard.isCollapsed else { return }
+        }
+        if items.count == 1, let entry = items.first {
+            if !sameItems || canPreview(entry) != previewingContent { schedulePreview(entry) }
+        } else if !sameItems, clearPreview() {
+            preview.isHidden = true
+            iconView.isHidden = items.isEmpty
+            if !items.isEmpty { showIcons(of: items) }
+        }
+    }
+
     private func schedulePreview(_ entry: FileEntry) {
         previewRevision += 1
         let revision = previewRevision
@@ -688,16 +733,21 @@ final class InspectorViewController: NSViewController {
 
     func stopPreviewing() {
         previewingStopped = true
+        if clearPreview() { mediaDetails.cancel() }
+    }
+
+    @discardableResult
+    private func clearPreview() -> Bool {
         previewRevision += 1
         let previous = previewWork
         let revision = previewRevision
         previewWork = nil
         previewingContent = false
-        removeRichPreview()
-        guard previewRevision == revision else { return }
-        preview.clear()
-        mediaDetails.cancel()
         previous?.cancel()
+        removeRichPreview()
+        guard previewRevision == revision else { return false }
+        preview.clear()
+        return true
     }
 
     /// Up to three icons fanned out, like a stack of the selected files.

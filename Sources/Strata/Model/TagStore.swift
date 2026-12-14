@@ -204,10 +204,11 @@ package final class TagStore {
     }
 
     /// Adds `adding` to every item and removes `removing` (lowercased names) from each, keeping their other tags.
-    package func update(_ urls: [URL], adding: [String], removing: Set<String>, undo: UndoManager?) async throws {
+    package func update(_ urls: [URL], adding: [String], removing: Set<String>, undo: UndoManager?,
+                        identities: [URL: FileIdentity]? = nil) async throws {
         let copies = copies, labels = NSWorkspace.shared.fileLabels
         let applied = await afterPrevious {
-            await Self.updating(urls, adding: adding, removing: removing, copies: copies, labels: labels)
+            await Self.updating(urls, adding: adding, removing: removing, copies: copies, labels: labels, identities: identities)
         }
         try finish(applied, undo: undo)
     }
@@ -277,15 +278,31 @@ package final class TagStore {
     }
 
     @concurrent private static func updating(_ urls: [URL], adding: [String], removing: Set<String>, copies: CopyProviders,
-                                             labels: [String]) async -> Applied {
+                                             labels: [String], identities: [URL: FileIdentity]?) async -> Applied {
         let added = adding.map(clean).filter { !$0.isEmpty }
-        var applied = write(urls.filter { canTag(onDisk: $0, copies: copies) }.map { url in
-            var tags = read(url.lexicallyStandardized.path, labels: labels).filter { !removing.contains($0.name.lowercased()) }
-            for name in added where !tags.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-                tags.append(FinderTag(name: name, color: color(forNew: name, labels: labels)))
+        let taggable = urls.filter { canTag(onDisk: $0, copies: copies) }
+        if identities != nil, taggable.count != urls.count { return Applied(failed: urls) }
+        let changes: [(URL, [FinderTag])]
+        do {
+            changes = try taggable.map { url in
+                let previous: [FinderTag]
+                if let identities {
+                    let chosen = try ChosenFile(url)
+                    guard chosen.identity == identities[url] else { throw POSIXError(.ESTALE) }
+                    previous = try chosen.withDescriptor { fd, _ in read(fd, labels: labels) }
+                } else {
+                    previous = read(url.lexicallyStandardized.path, labels: labels)
+                }
+                var tags = previous.filter { !removing.contains($0.name.lowercased()) }
+                for name in added where !tags.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                    tags.append(FinderTag(name: name, color: color(forNew: name, labels: labels)))
+                }
+                return (url, tags)
             }
-            return (url, tags)
-        }, copies: copies, labels: labels)
+        } catch {
+            return Applied(failed: urls)
+        }
+        var applied = write(changes, copies: copies, labels: labels, identities: identities)
         applied.added = added
         return applied
     }
@@ -297,11 +314,12 @@ package final class TagStore {
     }
 
     /// Writes each item's tags, going on past failures. Links are skipped.
-    nonisolated private static func write(_ changes: [(URL, [FinderTag])], copies: CopyProviders, labels: [String]) -> Applied {
+    nonisolated private static func write(_ changes: [(URL, [FinderTag])], copies: CopyProviders, labels: [String],
+                                          identities: [URL: FileIdentity]? = nil) -> Applied {
         var applied = Applied()
         for (url, tags) in changes {
             guard canTag(onDisk: url, copies: copies) else { continue }
-            guard let chosen = try? ChosenFile(url) else {
+            guard let chosen = try? ChosenFile(url), identities.map({ chosen.identity == $0[url] }) ?? true else {
                 applied.failed.append(url)
                 continue
             }

@@ -32,10 +32,14 @@ extension BrowserViewController {
         }
         let facts = contextMenuFacts
         let urls = facts.selection.map(\.url)
-        let menu = BrowserContextMenu(facts: facts, target: self) { [weak self] tag in
+        let revision = navigationRevision, mode = effectiveMode
+        let menu = BrowserContextMenu(facts: facts, target: self, chooseOtherApplication: { [weak self] in
+            self?.chooseOpenWithApplication(for: urls, revision: revision, mode: mode)
+        }) { [weak self] tag in
             self?.toggle(tag, on: urls)
         }.make()
-        menu.items.first { $0.action == StrataCommand.getInfo.action }?.representedObject = InspectorTarget(browser: self, urls: urls)
+        menu.items.first { $0.action == StrataCommand.getInfo.action }?.representedObject = InfoTarget(browser: self, urls: urls)
+        addAppInstallation(to: menu, selection: facts.selection)
         return menu
     }
 
@@ -207,6 +211,7 @@ extension BrowserViewController: NSMenuItemValidation, PaneCommandState {
             if action == #selector(openSelection(_:)) { return !presentationSelection.isEmpty }
         }
         if action == StrataCommand.getInfo.action { return canGetInfo(item.representedObject) }
+        if action == #selector(installApp(_:)) { return canInstallApp(item) }
         if let shown = validateViewOption(item, action) { return shown }
         let answer = PaneCommandAvailability.answer(for: action, represented: item.representedObject, in: self)
         if let title = answer.title { item.title = title }

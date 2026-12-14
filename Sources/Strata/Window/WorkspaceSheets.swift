@@ -218,12 +218,17 @@ final class WorkspaceConnectController: NSViewController {
 
     /// The workspace waits on its own request; Cancel never disconnects another pane's shared session.
     func connect(_ server: RemoteServer, using browsing: RemoteBrowsing) async throws {
+        try await waitForConnection { try await browsing.connect(server) }
+    }
+
+    func waitForConnection<Value: Sendable>(_ operation: @escaping @Sendable () async throws -> Value) async throws -> Value {
         guard !isCancelled else { throw CancellationError() }
-        let request = Task { try await browsing.connect(server) }
+        let request = Task { try await operation() }
         onCancel = { request.cancel() }
         defer { onCancel = nil }
-        try await withTaskCancellationHandler { try await request.value } onCancel: { request.cancel() }
+        let result = try await withTaskCancellationHandler { try await request.value } onCancel: { request.cancel() }
         guard !isCancelled else { throw CancellationError() }
+        return result
     }
 
     /// Which server it's connecting to now.

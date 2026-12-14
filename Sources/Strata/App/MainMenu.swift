@@ -46,6 +46,7 @@ enum MainMenu {
             StrataCommand.addToSidebar.menuItem(),
             .separator(),
             StrataCommand.toggleQuickLook.menuItem(),
+            StrataCommand.getInfo.menuItem(),
             StrataCommand.renameSelection.menuItem(),
             hidden(StrataCommand.renameSelectionKeypad.menuItem()),
             StrataCommand.editTags.menuItem(),

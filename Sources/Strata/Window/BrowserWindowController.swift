@@ -19,6 +19,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The pane with focus; navigation, search and the inspector act on it.
     private(set) var pane: Pane
     var onClose: (() -> Void)?
+    var infoWindow: FileInfoWindowController?
 
     let split: MainSplitViewController
     let pathBar: PathBar
@@ -209,6 +210,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func toggleDualPane(at url: URL?) {
         if isDualPane {
             guard let closing = panes.first(where: { $0 !== pane }) else { return }
+            if infoWindow?.origin === closing {
+                infoWindow?.dismiss()
+                infoWindow = nil
+            }
             closing.stopBackgroundWork()
             split.panes.remove(closing.host)
             panes.removeAll { $0 === closing }
@@ -351,11 +356,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// Inspector mount links can point into a copy that has not been listed yet. Its owner prepares the path before
     /// the pane navigates; an ordinary local folder opens immediately.
     @discardableResult
-    func openFolder(_ folder: URL) -> Task<Void, Never>? {
+    func openFolder(_ folder: URL, in origin: Pane? = nil) -> Task<Void, Never>? {
         guard !isClosed else { return nil }
         let copies = services.copies
-        guard copies.contains(folder) else { navigate(to: folder); return nil }
-        return openFolder(operation: {
+        guard copies.contains(folder) else { go(.folder(folder.lexicallyStandardized), in: origin); return nil }
+        return openFolder(in: origin, operation: {
             guard await copies.reveal(folder) else { throw CocoaError(.fileReadNoSuchFile) }
             return folder
         }, failed: { _ in Sounds.beep() })
@@ -384,9 +389,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Shows a container's files: its read-only copy, filled in from the container as you browse.
     @discardableResult
-    func openContainer(_ id: String) -> Task<Void, Never> {
+    func openContainer(_ id: String, in origin: Pane? = nil) -> Task<Void, Never> {
         let open = services.openContainer
-        return openFolder(operation: { try await open(id) }, failed: { _ in Sounds.beep() })
+        return openFolder(in: origin, operation: { try await open(id) }, failed: { _ in Sounds.beep() })
     }
 
     /// Async destinations keep their originating pane, even when the other pane gets focus while waiting.
@@ -464,6 +469,14 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// AppKit can synchronously read a represented directory for the title-bar proxy icon.
+    static func titleURL(for folder: URL, smbMounts: Set<String>) -> URL? {
+        let path = PathSpelling.system(PathSpelling.short(folder))
+        let directory = path + "/"
+        let onShare = smbMounts.contains { directory.range(of: $0 + "/", options: [.anchored, .caseInsensitive]) != nil }
+        return onShare ? nil : folder
+    }
+
     /// Path bar, sidebar, title, search field and scope bar for the focused pane.
     func updateChrome() {
         switch destination {
@@ -473,7 +486,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             split.sidebar.highlight(.folder(url))
             window?.title = Places.displayName(url, copies: services.copies, names: services.folderNames)
             // Not a container's copy: dragging the title's icon would hand out what isn't fully read yet.
-            window?.representedURL = services.copies.contains(url) ? nil : url
+            let titleURL = services.copies.contains(url) ? nil : Self.titleURL(for: url, smbMounts: MountPoints.current(fileSystem: "smbfs"))
+            if window?.representedURL != titleURL { window?.representedURL = titleURL }
             setSearchField("")
             split.scopeBar.isHidden = true
             updateNotice(for: url)
@@ -691,6 +705,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         services.windowSession.windowWillClose(self)
         navigationGestures.cancel()
         isClosed = true
+        infoWindow?.dismiss()
+        infoWindow = nil
         split.inspector.stopPreviewing()
         stopClipboardMonitoring()
         panes.forEach { $0.stopBackgroundWork() }

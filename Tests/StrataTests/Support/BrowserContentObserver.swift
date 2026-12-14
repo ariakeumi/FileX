@@ -7,7 +7,7 @@ import AppKit
     init(_ changed: @escaping (BrowserViewController) -> Void) { self.changed = changed }
     func browserContentDidChange(_ browser: BrowserViewController) { changed(browser) }
     func browser(_ browser: BrowserViewController, navigateTo url: URL) {}
-    func browserShowInspector(_ browser: BrowserViewController) {}
+    func browser(_ browser: BrowserViewController, showInfoFor entries: [FileEntry]) {}
     func browserCapacityDidChange(_ browser: BrowserViewController) {}
     func browserSelectionDidChange(_ browser: BrowserViewController) {}
     func browser(_ browser: BrowserViewController, columnLocationChanged url: URL) {}

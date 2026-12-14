@@ -47,6 +47,7 @@ import AppKit
     /// The item whose settings are shown, held open as it was read: access changes go to it, never to one put in its
     /// place since.
     private var shownItem: Result<ChosenFile, any Error>?
+    private var identity: FileIdentity?
     private let readFacts: (URL, Bool) async -> Facts
     private var appsTask: Task<Void, Never>?
     /// Whether `apps` lists every app that can open the item (read when the menu opens: it's slow to work out on every
@@ -180,8 +181,8 @@ import AppKit
     }
 
     /// Shows `entry`'s settings. Showing the same item again refreshes them, leaving a comment being typed alone.
-    func show(_ entry: FileEntry) {
-        let same = url == entry.url
+    func show(_ entry: FileEntry, identity: FileIdentity? = nil) {
+        let same = url == entry.url && self.identity == identity
         // Moving on while a comment is being typed keeps it (for the item it was typed for).
         if !same, let previous = url, comments.currentEditor() != nil {
             pendingCommentSave?.cancel()
@@ -193,6 +194,7 @@ import AppKit
             commentChoice = nil
         }
         url = entry.url
+        self.identity = identity
         isFolder = entry.isDirectory
         // Folders open in Strata; apps and other packages open as themselves.
         hasOpenWith = !entry.isDirectory
@@ -234,6 +236,13 @@ import AppKit
     }
 
     private func apply(_ facts: Facts, same: Bool) {
+        if let identity, (try? facts.choice.get().identity) != identity {
+            loadedURL = nil
+            shownItem = nil
+            shownCommentChoice = nil
+            setEnabled(false)
+            return
+        }
         loadedURL = url
         shownItem = facts.choice
         if !same || comments.currentEditor() == nil {
@@ -261,6 +270,7 @@ import AppKit
         shownItem = nil
         shownCommentChoice = nil
         commentChoice = nil
+        identity = nil
         url = nil
     }
 
@@ -328,7 +338,7 @@ import AppKit
     @objc private func openWithChanged(_ sender: NSPopUpButton) {
         guard isLoaded, let url, let app = sender.selectedItem?.representedObject as? URL else { return }
         // Picking the app it already opens with changes nothing (and mustn't pin this file to it).
-        guard app != currentApp else { return }
+        guard app != currentApp, canChangeOpening() else { return }
         let targetURL = url
         NSWorkspace.shared.setDefaultApplication(at: app, toOpenFileAt: url) { [weak self] error in
             DispatchQueue.main.async {
@@ -336,6 +346,18 @@ import AppKit
                 if error == nil { self.currentApp = app }
                 self.finish(error, in: self.openWithMessage)
             }
+        }
+    }
+
+    private func canChangeOpening() -> Bool {
+        guard let identity else { return true }
+        do {
+            guard let chosen = try shownItem?.get(), chosen.identity == identity else { throw POSIXError(.ESTALE) }
+            try chosen.withParent { _, _, _ in }
+            return true
+        } catch {
+            finish(error, in: openWithMessage)
+            return false
         }
     }
 
@@ -348,7 +370,8 @@ import AppKit
     }
 
     @objc private func changeAllClicked(_ sender: Any?) {
-        guard isLoaded, let url, let app = openWith.selectedItem?.representedObject as? URL, let window else { return }
+        guard isLoaded, let url, let app = openWith.selectedItem?.representedObject as? URL, let window,
+              canChangeOpening() else { return }
         let kind = typeName
         let alert = NSAlert()
         let appName = apps.first { $0.url == app }?.name ?? app.deletingPathExtension().lastPathComponent
@@ -359,8 +382,9 @@ import AppKit
         alert.addButton(withTitle: String(localized: "Cancel"))
         let targetURL = url
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            NSWorkspace.shared.setDefaultApplication(at: app, toOpenContentTypeOfFileAt: url) { error in
+            guard response == .alertFirstButtonReturn, let self, self.url == targetURL,
+                  isLoaded, canChangeOpening() else { return }
+            NSWorkspace.shared.setDefaultApplication(at: app, toOpenContentTypeOfFileAt: url) { [weak self] error in
                 DispatchQueue.main.async {
                     guard let self, self.url == targetURL else { return }
                     self.finish(error, in: self.openWithMessage)
@@ -397,7 +421,7 @@ import AppKit
         guard let url else { return }
         saveComment(comments.stringValue, at: url.path)
         commentChoice = nil
-        shownCommentChoice = Result { try ChosenFile(url) }
+        shownCommentChoice = identity == nil ? Result { try ChosenFile(url) } : shownItem
         comments.stringValue = FileInfoEditing.comment(at: url.path)
     }
 

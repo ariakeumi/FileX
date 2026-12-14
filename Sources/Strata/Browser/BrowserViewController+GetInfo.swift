@@ -1,7 +1,7 @@
 import AppKit
 
 extension BrowserViewController {
-    struct InspectorTarget {
+    struct InfoTarget {
         private weak var browser: BrowserViewController?
         private let revision: Int
         private let mode: BrowserViewMode
@@ -22,13 +22,13 @@ extension BrowserViewController {
 
     func canGetInfo(_ represented: Any?) -> Bool {
         if let represented {
-            guard let target = represented as? InspectorTarget, target.matches(self) else { return false }
+            guard let target = represented as? InfoTarget, target.matches(self) else { return false }
         }
         return PaneCommandAvailability.answer(for: StrataCommand.getInfo.action, represented: nil, in: self).isEnabled
     }
 
     @objc func getInfo(_ sender: Any?) {
         guard canGetInfo((sender as? NSMenuItem)?.representedObject) else { return }
-        delegate?.browserShowInspector(self)
+        delegate?.browser(self, showInfoFor: selectedEntries)
     }
 }

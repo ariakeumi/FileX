@@ -30,7 +30,7 @@ extension SavedDestination {
                       !path.split(separator: "/").contains("..") else { return nil }
                 return RemoteCopies.url(forRemotePath: path, top: services.remote.copies.top(of: server))
             }
-            let url = URL(fileURLWithPath: path)
+            let url = URL(filePath: path, directoryHint: .isDirectory)
             guard !services.copies.contains(url), !services.remote.copies.contains(url), !services.copies.isClipboardStaging(url),
                   !ReadOnlyCopies.contains(url, copies: services.copies) else { return nil }
             return url

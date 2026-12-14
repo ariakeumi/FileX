@@ -12,6 +12,8 @@ final class InspectorCard: NSView, ColorThemeUpdating {
     private let body = NSView()
     private let id: String
     private let preferences: Prefs
+    private var windowCollapse: Bool?
+    var onCollapseChanged: ((Bool) -> Void)?
     private var bodyHeightWhenCollapsed: NSLayoutConstraint?
     private var contentBottom: NSLayoutConstraint?
     private var bodyTop: NSLayoutConstraint?
@@ -21,9 +23,10 @@ final class InspectorCard: NSView, ColorThemeUpdating {
     static let horizontalPadding: CGFloat = 8
 
     init(id: String, title: String, symbol: String, content: NSView, accessory: NSView? = nil,
-         preferences: Prefs) {
+         preferences: Prefs, windowCollapse: Bool? = nil) {
         self.id = id
         self.preferences = preferences
+        self.windowCollapse = windowCollapse
         self.content = content
         titleLabel = NSTextField(labelWithString: title)
         super.init(frame: .zero)
@@ -130,10 +133,15 @@ final class InspectorCard: NSView, ColorThemeUpdating {
     private var defaultsKey: String { "inspector.collapsed." + id }
 
     var isCollapsed: Bool {
-        get { preferences.defaults.bool(forKey: defaultsKey) }
+        get { windowCollapse ?? preferences.defaults.bool(forKey: defaultsKey) }
         set {
-            preferences.defaults.set(newValue, forKey: defaultsKey)
+            if windowCollapse != nil {
+                windowCollapse = newValue
+            } else {
+                preferences.defaults.set(newValue, forKey: defaultsKey)
+            }
             apply(collapsed: newValue, animated: true)
+            onCollapseChanged?(newValue)
         }
     }
 

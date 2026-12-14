@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// An item as Finder shows it, its name and a small icon, read where it's made: away from the main thread, since
 /// both ask the disk and LaunchServices.
@@ -104,17 +105,21 @@ nonisolated struct OpenWithApp: Sendable, Equatable {
 final class OpenWithMenu: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     private let load: () async -> [OpenWithApp]
+    private let chooseApplication: (() -> Void)?
     private weak var target: AnyObject?
     private let action: Selector
     private(set) var loading: Task<Void, Never>?
 
-    init(target: AnyObject, action: Selector, load: @escaping () async -> [OpenWithApp]) {
+    init(target: AnyObject, action: Selector, chooseApplication: (() -> Void)? = nil,
+         load: @escaping () async -> [OpenWithApp]) {
         self.target = target
         self.action = action
+        self.chooseApplication = chooseApplication
         self.load = load
         super.init()
         menu.delegate = self
         menu.addItem(withTitle: String(localized: "Loading…"), action: nil, keyEquivalent: "")
+        addChooser()
     }
 
     /// The menu item that opens it, which keeps it as long as the menu it's in.
@@ -139,10 +144,9 @@ final class OpenWithMenu: NSObject, NSMenuDelegate {
 
     private func show(_ apps: [OpenWithApp]) {
         menu.removeAllItems()
-        guard !apps.isEmpty else {
+        if apps.isEmpty {
             menu.addItem(withTitle: String(localized: "No App", comment: "Inspector Open With menu: no app can open the item"),
                          action: nil, keyEquivalent: "")
-            return
         }
         for app in apps {
             let title = app.isDefault
@@ -153,6 +157,39 @@ final class OpenWithMenu: NSObject, NSMenuDelegate {
             item.representedObject = app.url
             item.image = app.image
             menu.addItem(item)
+        }
+        addChooser()
+    }
+
+    private func addChooser() {
+        guard chooseApplication != nil else { return }
+        menu.addItem(.separator())
+        let item = NSMenuItem(title: String(localized: "Other…"), action: #selector(chooseOtherApplication(_:)),
+                              keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+    }
+
+    @objc private func chooseOtherApplication(_ sender: NSMenuItem) {
+        chooseApplication?()
+    }
+}
+
+extension BrowserViewController {
+    func chooseOpenWithApplication(for urls: [URL], revision: Int, mode: BrowserViewMode) {
+        guard revision == navigationRevision, mode == effectiveMode, urls == selectedURLs, !isLoadingFolder,
+              let window = view.window else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = applicationFolders.installed
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.prompt = String(localized: "Open")
+        panel.beginSheetModal(for: window) { [weak self, weak window] response in
+            guard response == .OK, let app = panel.url, let self, let window, view.window === window,
+                  revision == navigationRevision, mode == effectiveMode, urls == selectedURLs,
+                  !isLoadingFolder else { return }
+            open(urls, withApplicationAt: app)
         }
     }
 }

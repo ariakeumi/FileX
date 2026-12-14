@@ -6,6 +6,42 @@ import Testing
 @testable import StrataPreviews
 
 @MainActor struct InspectorPreviewLifecycleTests {
+    @Test func foldedGetInfoPreviewDefersLoadingAndCancelsItWhenFoldedAgain() throws {
+        let tree = try TestTree("table.csv")
+        let environment = try IndependentEnvironment()
+        let entry = try #require(FileEntry(url: tree.url("table.csv")))
+        let rich = PreviewView(frame: .zero)
+        var scheduled: [DispatchWorkItem] = []
+        var built: [URL] = []
+        let inspector = InspectorViewController(services: environment.services, previewPlacement: .afterOpenWith,
+            previewScheduler: { scheduled.append($0) }, makePreview: { entry, _ in
+                built.append(entry.url)
+                return rich
+            })
+        inspector.loadViewIfNeeded()
+        inspector.show(entries: [entry], folder: nil, folderSize: { _ in nil }, canMeasure: { _ in false })
+        let card = try #require(inspector.previewCard)
+        #expect(card.isCollapsed && scheduled.isEmpty && built.isEmpty)
+        #expect(inspector.preview.previewItem == nil && inspector.richPreview == nil)
+
+        card.isCollapsed = false
+        let foldedWork = try #require(scheduled.last)
+        card.isCollapsed = true
+        foldedWork.perform()
+        #expect(foldedWork.isCancelled && built.isEmpty)
+
+        card.isCollapsed = false
+        let openedWork = try #require(scheduled.last)
+        openedWork.perform()
+        #expect(built == [entry.url] && inspector.richPreview === rich)
+        card.isCollapsed = true
+        #expect(inspector.richPreview == nil && inspector.preview.previewItem == nil && rich.superview == nil)
+        inspector.stopPreviewing()
+        card.isCollapsed = false
+        #expect(scheduled.count == 2)
+        #expect(tree.snapshot() == ["table.csv"])
+    }
+
     @Test func hiddenInspectorsCancelRetainedPreviewsAndLateResultsNeverApply() async throws {
         let tree = try TestTree("table.csv")
         let environment = try IndependentEnvironment()

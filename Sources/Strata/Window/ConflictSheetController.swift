@@ -6,14 +6,15 @@ import UniformTypeIdentifiers
 extension ConflictResolver {
     /// Asks with a `ConflictSheetController` on `window` (or a standalone panel when the window is gone).
     /// Cancelling the job while the sheet is up closes it.
-    package static func sheet(for window: NSWindow?) -> ConflictResolver {
+    package static func sheet(for window: NSWindow?, requiresWindow: Bool = false) -> ConflictResolver {
         ConflictResolver { [weak window] conflict in
+            guard !requiresWindow || FileAlerts.canStillAsk(in: window) else { return ConflictResolution(decision: .stop) }
             // A job stopped while its items are read never shows a sheet, and isn't held up by a read that hangs.
             guard let facts = await ConflictSheetController.Facts.read(conflict, icons: IconCache.shared), !Task.isCancelled else {
                 return ConflictResolution(decision: .stop)
             }
             let controller = ConflictSheetController(conflict: conflict, facts: facts)
-            return await controller.run(on: window)
+            return await controller.run(on: window, requiresWindow: requiresWindow)
         }
     }
 }
@@ -81,12 +82,13 @@ package final class ConflictSheetController: NSWindowController {
     // MARK: - Presenting
 
     /// Shows the sheet and waits for an answer.
-    package func run(on parent: NSWindow?) async -> ConflictResolution {
+    package func run(on parent: NSWindow?, requiresWindow: Bool = false) async -> ConflictResolution {
         // One sheet at a time per window; a job cancelled while waiting its turn never shows one.
-        while let parent, parent.attachedSheet != nil {
+        while let parent, parent.attachedSheet != nil, !requiresWindow || FileAlerts.canStillAsk(in: parent) {
             try? await Task.sleep(for: .milliseconds(150))
             if Task.isCancelled { return ConflictResolution(decision: .stop) }
         }
+        guard !requiresWindow || FileAlerts.canStillAsk(in: parent) else { return ConflictResolution(decision: .stop) }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 self.continuation = continuation

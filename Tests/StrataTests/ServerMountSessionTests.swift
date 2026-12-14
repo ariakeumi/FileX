@@ -44,6 +44,64 @@ struct ServerMountSessionTests {
     private let address = URL(string: "smb://fixture/share")!
     private let destination = URL(fileURLWithPath: "/Volumes/Fixture-Only-A-Value")
 
+    @Test @MainActor func cancellingWhileNativeStartupIsBlockedReleasesTheCaller() async {
+        let request = ServerConnection.Request()
+        let (events, observed) = AsyncStream<String>.makeStream()
+        var iterator = events.makeAsyncIterator()
+        let releaseStart = DispatchSemaphore(value: 0)
+        let task = Task {
+            await request.run {
+                #expect(!Thread.isMainThread)
+                observed.yield("starting")
+                #expect(releaseStart.wait(timeout: .now() + 10) == .success)
+                return {
+                    #expect(!Thread.isMainThread)
+                    observed.yield("cancelled")
+                    observed.finish()
+                }
+            }
+        }
+        #expect(await iterator.next() == "starting")
+        request.cancel()
+        #expect(await task.value == nil)
+        releaseStart.signal()
+        #expect(await iterator.next() == "cancelled")
+    }
+
+    @Test func workspaceCancelFinishesWhileTheVolumeLookupIsStillBlocked() async throws {
+        _ = NSApplication.shared
+        let sheet = WorkspaceConnectController()
+        sheet.show("smb://fixture/data")
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let lookup = Task {
+            try await sheet.waitForConnection {
+                await OwnThread.runUnlessCancelled {
+                    signal.yield()
+                    signal.finish()
+                    #expect(release.wait(timeout: .now() + 10) == .success)
+                    return true
+                }
+            }
+        }
+        for await _ in started { break }
+        let cancel = try #require(views(sheet.view, of: NSButton.self).first)
+        #expect(cancel.sendAction(cancel.action, to: cancel.target))
+        await #expect(throws: CancellationError.self) { try await lookup.value }
+        #expect(sheet.onCancel == nil)
+    }
+
+    @Test func smbFoldersKeepTheirPathsOutOfTheWindowProxyIcon() {
+        let mounts: Set<String> = ["/Volumes/data", "/private/tmp/test-share"]
+        for path in ["/Volumes/data", "/Volumes/data/Team", "/volumes/DATA/Team", "/tmp/test-share/sub"] {
+            let url = URL(filePath: path, directoryHint: .isDirectory)
+            #expect(BrowserWindowController.titleURL(for: url, smbMounts: mounts) == nil)
+        }
+        let local = URL(filePath: "/Volumes/database/folder", directoryHint: .isDirectory)
+        #expect(BrowserWindowController.titleURL(for: local, smbMounts: mounts) == local)
+    }
+
     @Test func cancelledResultsNeverCompleteOrClearANewerAttempt() async {
         for oldFirst in [true, false] {
             for result: ServerMounter.Result in [.success(destination), .failure(.init(message: "Old failure")), nil] {

@@ -173,6 +173,7 @@ extension BrowserWindowController {
         commands.add(.toggleQuickLook, shortcut: ShortcutStore.shared.live("Space"))
         commands.add(.addToShelf)
         commands.add(.editTags, keywords: ["Label", "Color"])
+        commands.add(.getInfo, keywords: ["Properties", "Metadata"])
         commands.add(.share, keywords: ["AirDrop", "Send", "Mail", "Messages"])
         commands.add(.duplicate)
         commands.add(.renameSelection, keywords: ["Batch", "Replace", "Number"])

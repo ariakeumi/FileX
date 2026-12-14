@@ -52,7 +52,7 @@ struct CommandCatalogTests {
                 browser.select([selected])
                 try #require(browser.selectedURLs == [selected])
                 let context = browser.contextMenu()
-                for command in [StrataCommand.duplicate, .renameSelection, .newFolder, .compress, .extract, .share, .moveToTrash] {
+                for command in [StrataCommand.duplicate, .renameSelection, .newFolder, .compress, .extract, .share, .getInfo, .moveToTrash] {
                     let native = command.menuItem()
                     let available = browser.validateMenuItem(native)
                     #expect(offered(command, by: controller) == available, "\(command.id) in \(mode)")

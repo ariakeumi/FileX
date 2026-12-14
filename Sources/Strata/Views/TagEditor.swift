@@ -7,6 +7,7 @@ final class TagField: NSTokenField, NSTokenFieldDelegate {
     var urls: [URL] = [] {
         didSet { reload() }
     }
+    var identities: [URL: FileIdentity]?
     weak var undo: UndoManager?
     /// Where errors are shown (a popover closing as they happen can't show them).
     weak var errorWindow: NSWindow?
@@ -137,10 +138,10 @@ final class TagField: NSTokenField, NSTokenFieldDelegate {
         // In step with the items from now on; a failure reads them again.
         var seen = Set<String>()
         shown = tokens.filter { seen.insert($0.lowercased()).inserted }
-        let tags = tags, urls = urls, undo = undo
+        let tags = tags, urls = urls, undo = undo, identities = identities
         return Task { [weak self] in
             do {
-                try await tags.update(urls, adding: added, removing: removed, undo: undo)
+                try await tags.update(urls, adding: added, removing: removed, undo: undo, identities: identities)
             } catch {
                 self?.show(error)
                 self?.reload()
@@ -153,6 +154,7 @@ final class TagField: NSTokenField, NSTokenFieldDelegate {
     }
 
     private func show(_ error: Error) {
+        if identities != nil, errorWindow?.isVisible != true { return }
         let alert = NSAlert(error: error)
         if let host = errorWindow ?? NSApp.mainWindow, host.attachedSheet == nil {
             alert.beginSheetModal(for: host, completionHandler: nil)

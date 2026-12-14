@@ -36,6 +36,7 @@ struct BrowserContextMenu {
 
     let facts: Facts
     let target: AnyObject
+    var chooseOtherApplication: (() -> Void)? = nil
     let toggleTag: (FinderTag) -> Void
 
     func make() -> NSMenu {
@@ -173,7 +174,8 @@ struct BrowserContextMenu {
         }
         if let first = selected.first, !first.isFolder {
             let file = first.url
-            menu.addItem(OpenWithMenu(target: target, action: #selector(BrowserViewController.openWithApplication(_:))) {
+            menu.addItem(OpenWithMenu(target: target, action: #selector(BrowserViewController.openWithApplication(_:)),
+                                      chooseApplication: chooseOtherApplication) {
                 await OpenWithApp.all(opening: file, limit: 24)
             }.item)
         }

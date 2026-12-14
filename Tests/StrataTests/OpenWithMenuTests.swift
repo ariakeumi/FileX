@@ -45,4 +45,24 @@ import Testing
         await menu.loading?.value
         #expect(menu.items.map(\.title) == [String(localized: "No App", comment: "Inspector Open With menu: no app can open the item")])
     }
+
+    @Test func canChooseAnApplicationWithoutAnyRegisteredHandler() async throws {
+        let target = Target()
+        var choices = 0
+        let menu = OpenWithMenu(target: target, action: #selector(Target.open(_:)),
+                                chooseApplication: { choices += 1 }) { [] }
+        let item = menu.item
+        let submenu = try #require(item.submenu)
+        let title = String(localized: "Other…")
+        #expect(submenu.item(withTitle: title)?.action != nil)
+
+        menu.menuNeedsUpdate(submenu)
+        await menu.loading?.value
+        let choice = try #require(submenu.item(withTitle: title))
+        let action = try #require(choice.action)
+        #expect(choices == 0)
+        #expect(NSApplication.shared.sendAction(action, to: choice.target, from: choice))
+        #expect(choices == 1)
+        withExtendedLifetime(item) {}
+    }
 }

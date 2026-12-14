@@ -7,6 +7,36 @@ extension BrowserWindowController: BrowserViewControllerDelegate {
         navigate(to: url)
     }
 
+    func browser(_ browser: BrowserViewController, showInfoFor entries: [FileEntry]) {
+        guard !isClosed, let originWindow = window, !entries.isEmpty,
+              let owner = panes.first(where: { $0.browser === browser }) else { return }
+        infoWindow?.dismiss()
+        let info = FileInfoWindowController(entries: entries, origin: owner, services: services, undoManager: originWindow.undoManager)
+        infoWindow = info
+        info.onClose = { [weak self, weak owner, weak info] returnFocus in
+            guard let self, infoWindow === info else { return }
+            infoWindow = nil
+            guard returnFocus, let owner, !isClosed, let window, window.isVisible else { return }
+            activate(owner)
+            window.makeFirstResponder(owner.browser.focusView)
+            services.windows.show(window)
+        }
+        info.inspector.onShowFolder = { [weak self, weak owner] folder, item in
+            guard let self, let owner else { return }
+            go(.folder(folder.lexicallyStandardized), in: owner, select: item)
+            if let window { services.windows.show(window) }
+        }
+        info.inspector.onOpenFolder = { [weak self, weak owner] folder in
+            guard let owner else { return }
+            self?.openFolder(folder, in: owner)
+        }
+        info.inspector.onOpenContainer = { [weak self, weak owner] id in
+            guard let owner else { return }
+            self?.openContainer(id, in: owner)
+        }
+        if let infoWindow = info.window { services.windows.show(infoWindow) }
+    }
+
     func browser(_ browser: BrowserViewController, showArchiveCopy folder: URL) {
         // An archive opens in the pane that asked for it, even if the other pane was focused meanwhile.
         guard !isClosed, let owner = panes.first(where: { $0.browser === browser }) else { return }
@@ -61,14 +91,6 @@ extension BrowserWindowController: BrowserViewControllerDelegate {
         let firstHop = owner.springDrag != drag
         owner.springDrag = drag
         go(.folder(url.lexicallyStandardized), recordHistory: firstHop, countVisit: false)
-    }
-
-    func browserShowInspector(_ browser: BrowserViewController) {
-        guard !isClosed, let owner = panes.first(where: { $0.browser === browser }) else { return }
-        activate(owner)
-        window?.makeFirstResponder(browser.focusView)
-        split.inspectorItem.isCollapsed = false
-        refreshPanels()
     }
 
     func browserSelectionDidChange(_ browser: BrowserViewController) {

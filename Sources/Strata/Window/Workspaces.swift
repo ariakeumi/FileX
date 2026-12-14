@@ -504,7 +504,9 @@ final class Workspaces {
                 continue
             }
             sheet.show(ServerConnection.displayString(url))
-            if let already = await ServerConnection.mounted(url) {
+            let already = try? await sheet.waitForConnection { await ServerConnection.mounted(url) }
+            guard !sheet.isCancelled else { break }
+            if let already {
                 mounted[mountPoint] = already.path
                 continue
             }
@@ -519,6 +521,7 @@ final class Workspaces {
                                        comment: "A server address, then why it didn't connect"))
             case nil: break
             }
+            sheet.onCancel = nil
         }
         return (mounted, mountedNow, problems)
     }

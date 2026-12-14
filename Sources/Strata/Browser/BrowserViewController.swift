@@ -2,7 +2,7 @@ import AppKit
 
 protocol BrowserViewControllerDelegate: AnyObject {
     func browser(_ browser: BrowserViewController, navigateTo url: URL)
-    func browserShowInspector(_ browser: BrowserViewController)
+    func browser(_ browser: BrowserViewController, showInfoFor entries: [FileEntry])
     func browserSelectionDidChange(_ browser: BrowserViewController)
     func browserContentDidChange(_ browser: BrowserViewController)
     func browserCapacityDidChange(_ browser: BrowserViewController)

@@ -1,5 +1,26 @@
 [
   {
+    "file": "Strata/Browser/BrowserViewController+AppInstallation.swift",
+    "find": "mode: .copy, undo: undoManager, conflicts: .sheet(for: view.window, requiresWindow: true),",
+    "replace": "mode: .move, undo: undoManager, conflicts: .sheet(for: view.window, requiresWindow: true),",
+    "rule": "Install App moves the chosen bundle instead of copying it",
+    "tests": "AppInstallationTests/installsOnlyTheChosenBundleAndSupportsUndo"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+AppInstallation.swift",
+    "find": "target.revision == navigationRevision && target.mode == effectiveMode",
+    "replace": "target.mode == effectiveMode",
+    "rule": "Install App accepts an old menu when the pane returns to the same directory",
+    "tests": "AppInstallationTests/onlyOneAppCanBeInstalledAndAnOldMenuCannotActInAnotherVisit"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+AppInstallation.swift",
+    "find": "conflicts: .sheet(for: view.window, requiresWindow: true),",
+    "replace": "conflicts: .keepBoth,",
+    "rule": "Install App copies a conflicting app under a new name without an answer",
+    "tests": "AppInstallationTests/existingAppsStayInPlaceWithoutAnAnswerToTheConflict"
+  },
+  {
     "file": "Strata/Remote/S3Upload.swift",
     "find": "guard response.expectedContentLength <= Int64(maximumBytes) else {",
     "replace": "guard true else {",
@@ -399,8 +420,8 @@
     "tests": "FileCommandOwnershipTests/tagsNeverGoOnItemsOfTheirWindowsCopies",
     "edits": [
       {
-        "find": "        var applied = write(urls.filter { canTag(onDisk: $0, copies: copies) }.map { url in",
-        "replace": "        var applied = write(urls.filter { canTag(onDisk: $0, copies: .live) }.map { url in"
+        "find": "        let taggable = urls.filter { canTag(onDisk: $0, copies: copies) }",
+        "replace": "        let taggable = urls.filter { canTag(onDisk: $0, copies: .live) }"
       },
       {
         "find": "            guard canTag(onDisk: url, copies: copies) else { continue }",
@@ -3127,8 +3148,8 @@
   },
   {
     "file": "Strata/Window/BrowserWindowController.swift",
-    "find": "window?.representedURL = services.copies.contains(url) ? nil : url",
-    "replace": "window?.representedURL = url",
+    "find": "let titleURL = services.copies.contains(url) ? nil : Self.titleURL(",
+    "replace": "let titleURL = Self.titleURL(",
     "rule": "Provider directory ownership provider paths become draggable incomplete copies",
     "tests": "InspectorFolderOpeningTests/providerFoldersArePreparedWithoutBecomingLocalSavedLocationsOrDraggableTitles"
   },
@@ -8727,5 +8748,26 @@
     ],
     "rule": "Other-pane destinations: closed windows cannot start new copies or moves",
     "tests": "OtherPaneTransferTests/closedWindowsRefuseNewTransfers"
+  },
+  {
+    "file": "Strata/Model/TagStore.swift",
+    "find": "guard chosen.identity == identities[url] else { throw POSIXError(.ESTALE) }",
+    "replace": "guard identities[url] != nil else { throw POSIXError(.ESTALE) }",
+    "rule": "Standalone Get Info refuses an entire tag batch if a selected name has been replaced",
+    "tests": "GetInfoTests/infoTagsRefuseABatchWithAReplacedItemBeforeTaggingAnyItem"
+  },
+  {
+    "file": "Strata/Inspector/InfoEditorView.swift",
+    "find": "if let identity, (try? facts.choice.get().identity) != identity {",
+    "replace": "if identity != nil, (try? facts.choice.get()) == nil {",
+    "rule": "Standalone Get Info never adopts a replacement's edit settings",
+    "tests": "GetInfoTests/infoCommentsStayBoundToTheShownItemAfterSelectionAndPathChanges"
+  },
+  {
+    "file": "Strata/Inspector/InfoEditorView.swift",
+    "find": "shownCommentChoice = identity == nil ? Result { try ChosenFile(url) } : shownItem",
+    "replace": "shownCommentChoice = Result { try ChosenFile(url) }",
+    "rule": "Standalone Get Info keeps its comment's original item after a refused edit",
+    "tests": "GetInfoTests/infoCommentsStayBoundToTheShownItemAfterSelectionAndPathChanges"
   }
 ]
