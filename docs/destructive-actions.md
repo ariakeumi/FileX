@@ -67,6 +67,7 @@ The proof, below). A change to any of these, or a new one, comes with tests and 
 
 | Action | Code | Tests |
 |---|---|---|
+| Always Open With | `AlwaysOpenRequest` checks the selection and held file before asking macOS to change its individual default app. | `OpenWithMenuTests/alwaysOpenOnlyChangesTheChosenFile` injects the setter and opener and checks stale selections and replacements. |
 | Locked, permissions, comments (Get Info) | `FileInfoEditing`; `InfoEditor` retains a chosen comment item while editing | `MetadataEditTests/lockingTouchesOnlyThatItem`, `permissionsChangeOnlyThatAccessOnThatItem`, `aCommentChangesOnlyTheComment`; `SecurityFollowupTests/commentEditsRefuseItemsReplacedWhileTyping`, `focusedCommentsKeepTheirDisplayedItemBeforeTheFirstEditNotification`; `InspectorProviderTests/switchingFromEditableItemToProviderCopyCommitsActiveCommentToOriginalItem`; `ChosenFileFollowupTests/commentWritesAndRemovalRefuseReplacedParents`, `commentRemovalChangesOnlyTheChosenLink` |
 | Tags | `TagStore.update`, `toggle`, `canTag` | `MetadataEditTests/tagsGoOnTheChosenFilesOnly`, `FileCommandOwnershipTests/tagsNeverGoOnItemsOfTheirWindowsCopies` |
 | Standalone Get Info | `FileInfoWindowController` pins the selection and its identities for `InspectorViewController`, `InfoEditor` and `TagStore.update`. | `GetInfoTests/*` covers all views and both panes, read-only copies, and replacement refusals for comments and tag batches. |

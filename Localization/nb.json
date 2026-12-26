@@ -359,6 +359,7 @@
     "Already changed by another step": "Allerede endret av et annet trinn",
     "Also ⇧⌘. in any window.": "Også ⇧⌘. i alle vinduer.",
     "Alternating row colors": "Vekslende radfarger",
+    "Always Open With": "Åpne alltid med",
     "Amazon S3 for the region": "Amazon S3 for regionen",
     "Amazon S3, or an S3-compatible service with its endpoint (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). The secret key is kept in your keychain.": "Amazon S3, eller en S3-kompatibel tjeneste med endepunktet sitt (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Den hemmelige nøkkelen lagres i nøkkelringen din.",
     "An extension can only have letters, numbers, “-”, “_” and “+”.": "Et filetternavn kan bare ha bokstaver, tall, «-», «_» og «+».",

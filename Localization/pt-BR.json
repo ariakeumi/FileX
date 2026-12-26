@@ -359,6 +359,7 @@
     "Already changed by another step": "Já alterado por outra etapa",
     "Also ⇧⌘. in any window.": "Também ⇧⌘. em qualquer janela.",
     "Alternating row colors": "Cores alternadas das linhas",
+    "Always Open With": "Sempre Abrir Com",
     "Amazon S3 for the region": "Amazon S3 para a região",
     "Amazon S3, or an S3-compatible service with its endpoint (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). The secret key is kept in your keychain.": "Amazon S3 ou um serviço compatível com S3 com o seu endpoint (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). A chave secreta fica guardada nas suas chaves.",
     "An extension can only have letters, numbers, “-”, “_” and “+”.": "Uma extensão só pode ter letras, números, “-”, “_” e “+”.",

@@ -33,9 +33,10 @@ extension BrowserViewController {
         let facts = contextMenuFacts
         let urls = facts.selection.map(\.url)
         let revision = navigationRevision, mode = effectiveMode
+        let request = AlwaysOpenRequest(browser: self, revision: revision, mode: mode, urls: urls)
         let menu = BrowserContextMenu(facts: facts, target: self, chooseOtherApplication: { [weak self] in
             self?.chooseOpenWithApplication(for: urls, revision: revision, mode: mode)
-        }) { [weak self] tag in
+        }, alwaysOpen: request) { [weak self] tag in
             self?.toggle(tag, on: urls)
         }.make()
         menu.items.first { $0.action == StrataCommand.getInfo.action }?.representedObject = InfoTarget(browser: self, urls: urls)

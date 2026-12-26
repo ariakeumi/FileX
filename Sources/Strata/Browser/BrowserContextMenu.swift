@@ -37,6 +37,7 @@ struct BrowserContextMenu {
     let facts: Facts
     let target: AnyObject
     var chooseOtherApplication: (() -> Void)? = nil
+    var alwaysOpen: AlwaysOpenRequest?
     let toggleTag: (FinderTag) -> Void
 
     func make() -> NSMenu {
@@ -178,6 +179,13 @@ struct BrowserContextMenu {
                                       chooseApplication: chooseOtherApplication) {
                 await OpenWithApp.all(opening: file, limit: 24)
             }.item)
+            if selected.count == 1, first.isRegular, !first.isAlias, !first.isSymlink,
+               !facts.isOnServer, !facts.isInContainerCopy, !facts.isInsideArchive,
+               !facts.isShowingTrash, !Trash.isInTrash(file), let alwaysOpen, alwaysOpen.prepare() {
+                menu.addItem(OpenWithMenu(alwaysOpen: alwaysOpen.chooseApplication) {
+                    await OpenWithApp.all(opening: file, limit: 24)
+                }.item)
+            }
         }
         // iCloud Drive and File Provider folders: bring items here, or free their space.
         if !inTrash, facts.canDownload { addTitled(String(localized: "Download Now"), #selector(BrowserViewController.downloadNow(_:)), "icloud.and.arrow.down", to: menu) }

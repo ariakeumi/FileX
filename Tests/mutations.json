@@ -1,5 +1,12 @@
 [
   {
+    "file": "Strata/Browser/OpenWithMenu.swift",
+    "find": "!browser.isLoadingFolder, browser.selectedURLs == urls",
+    "replace": "!browser.isLoadingFolder",
+    "rule": "Always Open With accepts a stale selection",
+    "tests": "OpenWithMenuTests/alwaysOpenOnlyChangesTheChosenFile"
+  },
+  {
     "file": "Strata/Browser/BrowserViewController+AppInstallation.swift",
     "find": "mode: .copy, undo: undoManager, conflicts: .sheet(for: view.window, requiresWindow: true),",
     "replace": "mode: .move, undo: undoManager, conflicts: .sheet(for: view.window, requiresWindow: true),",

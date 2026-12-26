@@ -359,6 +359,7 @@
     "Already changed by another step": "Başka bir adımda zaten değiştirildi",
     "Also ⇧⌘. in any window.": "Her pencerede ⇧⌘. ile de açılıp kapatılabilir.",
     "Alternating row colors": "Dönüşümlü satır renkleri",
+    "Always Open With": "Her Zaman Birlikte Aç",
     "Amazon S3 for the region": "Bölgeye göre Amazon S3",
     "Amazon S3, or an S3-compatible service with its endpoint (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). The secret key is kept in your keychain.": "Amazon S3 veya uç noktası belirtilen S3 uyumlu bir hizmet (Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Gizli anahtar, anahtar zincirinizde saklanır.",
     "An extension can only have letters, numbers, “-”, “_” and “+”.": "Uzantıda yalnızca harf, rakam, “-”, “_” ve “+” olabilir.",
